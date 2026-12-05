@@ -894,6 +894,7 @@ window.handleBack = function () {
   if ($('#game').classList.contains('active')) { openMenu(); return true; }
   if ($('#lobby').classList.contains('active')) { confirmQuit(); return true; }
   if ($('#levels').classList.contains('active')) { show('home'); return true; }
+  if ($('#shop').classList.contains('active')) { renderProfileBar(); show('home'); return true; }
   return false;
 };
 function shareCode() {

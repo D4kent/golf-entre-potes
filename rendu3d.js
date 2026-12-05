@@ -1112,18 +1112,28 @@ function render(dt) {
 let lastFrame = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
-  if ($('#game').classList.contains('active')) { update(dt); render(dt); }
+  if ($('#game').classList.contains('active')) { tickKeys(dt); update(dt); render(dt); }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
-/* ---------------- Contrôles tactiles ----------------
+/* ---------------- Contrôles ----------------
+   Tactile :
    - doigt posé près de la balle : on tire en arrière pour viser (comme un lance-pierre)
-   - doigt posé ailleurs : on fait tourner la caméra
-   - deux doigts : zoom */
+   - doigt posé ailleurs : on fait tourner la caméra ; deux doigts : zoom
+   Souris :
+   - clic gauche n'importe où + tirer vers l'arrière : viser et doser, relâcher : frapper
+   - clic droit (ou clic molette) + glisser : tourner la caméra ; molette : zoom
+   - clic droit ou Échap pendant la visée : annuler
+   Clavier :
+   - ← → (ou Q D) : tourner la caméra ; ↑ ↓ (ou Z S) : incliner
+   - Espace maintenu : la jauge de puissance monte et descend, relâcher pour frapper
+   - V : vue d'ensemble ; Échap : menu */
 const pointers = new Map();
 let drag = null, pinch = null;
 const ray = new THREE.Raycaster(), groundPlane = new THREE.Plane(new V(0, 1, 0), 0), _hit = new V(), _ndc = new THREE.Vector2();
+const finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+const MOUSE_DRAG = 220;   // distance (en pixels) pour une frappe à pleine puissance à la souris
 function groundPoint(e) {
   const r = cv.getBoundingClientRect();
   _ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
@@ -1131,15 +1141,54 @@ function groundPoint(e) {
   return ray.ray.intersectPlane(groundPlane, _hit) ? [_hit.x / U, _hit.z / U] : null;
 }
 function canAim() { return G.ball && !G.moving && !G.done && !G.sunk && S && S.phase === 'play'; }
+function setCursor(c) { cv.style.cursor = c; }
+// glissé de la souris (en pixels écran) -> direction de tir sur le terrain, selon l'angle de la caméra
+function mouseAim(dxs, dys) {
+  const fx = Math.cos(cam.yaw), fy = Math.sin(cam.yaw);     // « devant » vu par la caméra
+  const rx = -fy, ry = fx;                                  // « à droite » à l'écran
+  // on tire à l'opposé du glissé : tirer vers le bas = frapper vers l'avant
+  return { dx: -rx * dxs + fx * dys, dy: -ry * dxs + fy * dys };
+}
+function cancelAim() { if (drag && drag.mode === 'aim') { drag = null; G.aim = null; setCursor('grab'); } kb.charging = false; hideDragLine(); }
+// trait affiché à l'écran entre le point de clic et la souris (repère visuel du « lance-pierre »)
+const dragLine = $('#dragLine');
+function showDragLine(x0, y0, x1, y1, power) {
+  const r = cv.getBoundingClientRect(), L = Math.hypot(x1 - x0, y1 - y0);
+  dragLine.style.display = 'block';
+  dragLine.style.left = (x0 - r.left) + 'px'; dragLine.style.top = (y0 - r.top) + 'px';
+  dragLine.style.width = L + 'px';
+  dragLine.style.transform = `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`;
+  dragLine.style.setProperty('--c', `hsl(${120 - 120 * power},90%,58%)`);
+  dragLine.dataset.p = Math.round(power * 100) + ' %';
+  const lab = dragLine.querySelector('span'); lab.textContent = dragLine.dataset.p;
+  lab.style.transform = `rotate(${-Math.atan2(y1 - y0, x1 - x0)}rad)`;
+}
+function hideDragLine() { if (dragLine) dragLine.style.display = 'none'; }
+
+cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   audio();
   if (!camera) return;
+  // souris : clic droit pendant la visée = annuler
+  if (e.pointerType === 'mouse' && e.button === 2 && drag && drag.mode === 'aim') { cancelAim(); return; }
+  if (drag && e.pointerType === 'mouse') return;
   cv.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     drag = null; G.aim = null;
     const [a, b] = [...pointers.values()];
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: cam.tDist };
+    return;
+  }
+  if (e.pointerType === 'mouse') {
+    if (e.button === 0 && canAim() && !cam.overview) {
+      drag = { id: e.pointerId, mode: 'aim', mouse: true, sx: e.clientX, sy: e.clientY };
+      G.aim = { dx: Math.cos(cam.yaw), dy: Math.sin(cam.yaw), power: 0 };
+      setCursor('grabbing');
+    } else {
+      drag = { id: e.pointerId, mode: 'orbit', lx: e.clientX, ly: e.clientY };
+      setCursor('move');
+    }
     return;
   }
   const r = cv.getBoundingClientRect();
@@ -1153,7 +1202,10 @@ cv.addEventListener('pointerdown', e => {
   }
 });
 cv.addEventListener('pointermove', e => {
-  if (!pointers.has(e.pointerId)) return;
+  if (!pointers.has(e.pointerId)) {
+    if (e.pointerType === 'mouse' && !drag) setCursor(canAim() && !cam.overview ? 'grab' : 'default');
+    return;
+  }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch && pointers.size >= 2) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -1168,7 +1220,14 @@ cv.addEventListener('pointermove', e => {
     cam.tPitch = clamp(cam.tPitch + dy * .005, .18, 1.4);
     return;
   }
-  const L = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
+  const dxs = e.clientX - drag.sx, dys = e.clientY - drag.sy, L = Math.hypot(dxs, dys);
+  if (drag.mouse) {
+    if (L < 4) return;
+    const d = mouseAim(dxs, dys), pw = Math.min(1, L / MOUSE_DRAG);
+    G.aim = { dx: d.dx, dy: d.dy, power: pw };
+    showDragLine(drag.sx, drag.sy, e.clientX, e.clientY, pw);
+    return;
+  }
   const gp = groundPoint(e);
   if (gp && G.ball) {
     const dx = G.ball.x - gp[0], dy = G.ball.y - gp[1];
@@ -1180,6 +1239,8 @@ function endPointer(e, cancel) {
   if (pointers.size < 2) pinch = null;
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
+  if (e.pointerType === 'mouse') setCursor(canAim() ? 'grab' : 'default');
+  hideDragLine();
   if (d.mode !== 'aim') return;
   const a = G.aim; G.aim = null;
   if (!cancel && a && a.power > 0.04 && canAim()) shoot(a.dx, a.dy, a.power);
@@ -1189,3 +1250,48 @@ cv.addEventListener('pointercancel', e => endPointer(e, true));
 cv.addEventListener('wheel', e => { cam.tDist = clamp(cam.tDist * (1 + Math.sign(e.deltaY) * .1), 4, 45); e.preventDefault(); }, { passive: false });
 $('#btnView').onclick = toggleOverview;
 
+/* ---- clavier ---- */
+const kb = { keys: new Set(), charging: false, t: 0 };
+const KEY_MAP = { ArrowLeft: 'l', KeyA: 'l', KeyQ: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', KeyZ: 'u', ArrowDown: 'd', KeyS: 'd' };
+function gameActive() { return $('#game').classList.contains('active') && !$('#modal').classList.contains('show'); }
+window.addEventListener('keydown', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.code === 'Escape') {
+    if (drag || kb.charging) { cancelAim(); G.aim = null; return; }
+    if (window.handleBack) window.handleBack();
+    return;
+  }
+  if (!gameActive()) return;
+  if (KEY_MAP[e.code]) { kb.keys.add(KEY_MAP[e.code]); e.preventDefault(); }
+  if (e.code === 'KeyV') toggleOverview();
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat && !kb.charging && canAim() && !cam.overview && !drag) { audio(); kb.charging = true; kb.t = 0; }
+  }
+});
+window.addEventListener('keyup', e => {
+  if (KEY_MAP[e.code]) kb.keys.delete(KEY_MAP[e.code]);
+  if (e.code === 'Space' && kb.charging) {
+    kb.charging = false;
+    const a = G.aim; G.aim = null;
+    if (a && a.power > 0.04 && canAim()) shoot(a.dx, a.dy, a.power);
+  }
+});
+window.addEventListener('blur', () => { kb.keys.clear(); if (kb.charging) { kb.charging = false; G.aim = null; } });
+// appelé à chaque image
+function tickKeys(dt) {
+  if (!camera || !gameActive()) return;
+  const k = kb.keys;
+  if (k.has('l')) { cam.tYaw -= 1.8 * dt; cam.yaw -= 1.8 * dt; }
+  if (k.has('r')) { cam.tYaw += 1.8 * dt; cam.yaw += 1.8 * dt; }
+  if (k.has('u')) cam.tPitch = clamp(cam.tPitch - 1.1 * dt, .18, 1.4);
+  if (k.has('d')) cam.tPitch = clamp(cam.tPitch + 1.1 * dt, .18, 1.4);
+  if (kb.charging) {
+    if (!canAim()) { kb.charging = false; G.aim = null; return; }
+    kb.t += dt;
+    const ph = (kb.t / 1.6) % 2, power = ph < 1 ? ph : 2 - ph;   // la jauge monte puis redescend
+    G.aim = { dx: Math.cos(cam.yaw), dy: Math.sin(cam.yaw), power: Math.max(.02, power) };
+  }
+}
+// texte d'aide adapté à l'appareil
+if (finePointer) $('#aimHint').innerHTML = 'Clic gauche et tire vers l’arrière, puis relâche pour frapper<br><small>Clic droit + glisser : caméra · Molette : zoom · Espace : jauge · ← → : tourner · V : vue d’ensemble</small>';
