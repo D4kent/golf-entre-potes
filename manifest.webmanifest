@@ -1,0 +1,14 @@
+{
+  "name": "Golf entre potes",
+  "short_name": "Golf potes",
+  "description": "Mini-golf 3D à jouer en ligne avec ses potes, ou en solo sur 18 niveaux.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f2a1a",
+  "theme_color": "#0f2a1a",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

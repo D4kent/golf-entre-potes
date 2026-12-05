@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Golf entre potes</title>
+<meta name="theme-color" content="#0f2a1a">
+<meta name="description" content="Mini-golf 3D à jouer en ligne avec ses potes, ou en solo sur 18 niveaux.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ACCUEIL -->
+<section id="home" class="screen active">
+  <div class="home-wrap">
+    <div id="profileBar" class="profile-bar"></div>
+    <div class="logo">
+      <div class="logo-flag"><svg viewBox="0 0 64 64"><circle cx="32" cy="54" r="7" fill="#0e2a17"/><rect x="30" y="8" width="3.5" height="46" rx="1.5" fill="#f3ead2"/><path d="M33.5 9 L56 17 L33.5 25 Z" fill="#ff5a5f"/><circle cx="20" cy="50" r="5" fill="#fff"/></svg></div>
+      <h1>Golf<span>entre potes</span></h1>
+    </div>
+
+    <label class="field">
+      <span>Ton pseudo</span>
+      <input id="nameInput" maxlength="14" autocomplete="off" placeholder="Ex : Aymeric">
+    </label>
+
+    <button id="btnCreate" class="btn primary">Créer une partie</button>
+
+    <div class="join-row">
+      <input id="codeInput" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE">
+      <button id="btnJoin" class="btn">Rejoindre</button>
+    </div>
+
+    <button id="btnSolo" class="btn solo"><span>Mode solo</span><small>18 niveaux en 3D · 3 mondes</small></button>
+
+    <div class="row-btns">
+      <button id="btnShop" class="btn small coll">🎁 Collection</button>
+      <button id="btnSettings" class="btn small ghost">⚙️ Réglages</button>
+    </div>
+
+    <p class="hint">Crée une partie, envoie le code à tes potes, et jouez ensemble où que vous soyez, sur téléphone ou sur ordinateur.</p>
+    <p id="otherVersion" class="hint other-version"></p>
+  </div>
+</section>
+
+<!-- NIVEAUX (SOLO) -->
+<section id="levels" class="screen">
+  <header class="lv-head">
+    <button id="btnLevelsBack" class="icon-btn" aria-label="Retour">←</button>
+    <h2>Mode solo</h2>
+    <span id="totalStars" class="total-stars">★ 0/54</span>
+  </header>
+  <div class="lv-scroll"><div id="worlds"></div>
+    <p class="hint">★★★ : finir au par ou mieux · ★★ : par +1 · ★ : trou terminé</p>
+  </div>
+</section>
+
+<!-- COLLECTION -->
+<section id="shop" class="screen">
+  <header class="lv-head">
+    <button id="btnShopBack" class="icon-btn" aria-label="Retour">←</button>
+    <h2>Collection</h2>
+    <span id="shopCoins" class="total-stars">🪙 0</span>
+  </header>
+  <div id="shopTabs" class="tabs">
+    <button data-tab="balles" class="on">Balles</button>
+    <button data-tab="trainees">Traînées</button>
+    <button data-tab="succes">Succès</button>
+    <button data-tab="stats">Stats</button>
+  </div>
+  <div class="lv-scroll"><div id="shopBody"></div></div>
+</section>
+
+<!-- SALON -->
+<section id="lobby" class="screen">
+  <div class="lobby-wrap">
+    <p class="small-title">Code de la partie</p>
+    <div id="lobbyCode" class="big-code">----</div>
+    <div class="row-btns">
+      <button id="btnShare" class="btn small">Partager le code</button>
+      <button id="btnCopy" class="btn small ghost">Copier</button>
+    </div>
+
+    <p class="small-title">Joueurs</p>
+    <ul id="lobbyPlayers" class="players"></ul>
+
+    <div id="hostOptions">
+      <p class="small-title">Parcours</p>
+      <div class="seg" id="holesSeg">
+        <button data-set="express">⚡ Express · 3 trous</button>
+        <button data-set="prairie" class="on">🌿 La Prairie · 6 trous</button>
+        <button data-set="plage">🏝️ La Plage · 6 trous</button>
+        <button data-set="glacier">❄️ Le Glacier · 6 trous</button>
+        <button data-set="tour">🏆 Grand tour · 18 trous</button>
+      </div>
+      <button id="btnStart" class="btn primary">Lancer la partie</button>
+    </div>
+    <p id="waitHost" class="hint center">En attente de l'hôte pour lancer la partie…</p>
+
+    <button id="btnLeaveLobby" class="btn ghost">Quitter</button>
+  </div>
+</section>
+
+<!-- JEU -->
+<section id="game" class="screen">
+  <header class="hud">
+    <div class="hud-left">
+      <div id="hudHole" class="hud-hole">Trou 1/9</div>
+      <div id="hudPar" class="hud-par">Par 3</div>
+    </div>
+    <div id="hudChips" class="hud-chips"></div>
+    <div class="hud-right">
+      <div class="hud-strokes"><b id="hudStrokes">0</b><span>coups</span></div>
+      <button id="btnMenu" class="icon-btn" aria-label="Menu">☰</button>
+    </div>
+  </header>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="labels"></div>
+    <div id="fade"></div>
+    <div id="aimHint" class="aim-hint">Pose le doigt sur la balle et tire vers l’arrière<br><small>Glisse ailleurs pour tourner la caméra · 2 doigts pour zoomer</small></div>
+    <div id="waitMsg" class="wait-msg">En attente des autres joueurs…</div>
+    <button id="btnView" class="view-btn" aria-label="Vue d'ensemble">🗺️</button>
+  </div>
+  <div id="banner" class="banner"></div>
+  <div id="netWarn" class="net-warn">Connexion perdue… reconnexion</div>
+</section>
+
+<!-- FENÊTRES -->
+<div id="modal" class="modal">
+  <div class="card">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div id="modalBtns" class="modal-btns"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<div id="reward" class="reward"></div>
+
+<script src="mqtt.min.js"></script>
+<script src="three.min.js"></script>
+<script src="holes.js"></script>
+<script src="game.js"></script>
+<script src="rendu3d.js"></script>
+<script src="progression.js"></script>
+</body>
+</html>
